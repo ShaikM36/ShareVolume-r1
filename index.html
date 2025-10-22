@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bio-Techne Share Data</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f4f4f4;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        .container {
+            width: 80%;
+            max-width: 900px;
+            margin: 20px auto;
+            background-color: #fff;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+
+        h1 {
+            text-align: center;
+            color: #0056b3;
+        }
+
+        h2 {
+            color: #0056b3;
+            margin-top: 20px;
+        }
+
+        .data-section {
+            margin-bottom: 20px;
+            border: 1px solid #ddd;
+            padding: 15px;
+            border-radius: 5px;
+        }
+
+        .data-item {
+            margin-bottom: 10px;
+        }
+
+        .data-label {
+            font-weight: bold;
+        }
+
+        #cik-input-container {
+            margin-bottom: 20px;
+            text-align: center;
+        }
+
+        #cik-input {
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            width: 200px;
+        }
+
+        #fetch-button {
+            padding: 8px 16px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+
+        #fetch-button:hover {
+            background-color: #0056b3;
+        }
+
+        #error-message {
+            color: red;
+            margin-top: 10px;
+            text-align: center;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <h1 id="share-entity-name">Bio-Techne Share Data</h1>
+
+        <div id="cik-input-container">
+            <label for="cik-input">Enter CIK (10 digits):</label>
+            <input type="text" id="cik-input" placeholder="e.g., 0000842023">
+            <button id="fetch-button">Fetch Data</button>
+            <p id="error-message"></p>
+        </div>
+
+        <div class="data-section">
+            <h2>Maximum Shares</h2>
+            <div class="data-item">
+                <span class="data-label">Entity Name:</span>
+                <span id="share-entity-name-max">Bio-Techne</span>
+            </div>
+            <div class="data-item">
+                <span class="data-label">Value:</span>
+                <span id="share-max-value"></span>
+            </div>
+            <div class="data-item">
+                <span class="data-label">Year:</span>
+                <span id="share-max-fy"></span>
+            </div>
+        </div>
+
+        <div class="data-section">
+            <h2>Minimum Shares</h2>
+             <div class="data-item">
+                <span class="data-label">Entity Name:</span>
+                <span id="share-entity-name-min">Bio-Techne</span>
+            </div>
+            <div class="data-item">
+                <span class="data-label">Value:</span>
+                <span id="share-min-value"></span>
+            </div>
+            <div class="data-item">
+                <span class="data-label">Year:</span>
+                <span id="share-min-fy"></span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const entityNameElement = document.getElementById('share-entity-name');
+        const shareMaxValueElement = document.getElementById('share-max-value');
+        const shareMaxFyElement = document.getElementById('share-max-fy');
+        const shareMinValueElement = document.getElementById('share-min-value');
+        const shareMinFyElement = document.getElementById('share-min-fy');
+        const entityNameMaxElement = document.getElementById('share-entity-name-max');
+        const entityNameMinElement = document.getElementById('share-entity-name-min');
+        const cikInputElement = document.getElementById('cik-input');
+        const fetchButton = document.getElementById('fetch-button');
+        const errorMessageElement = document.getElementById('error-message');
+        let currentCIK = '0000842023';
+
+
+        function updateDisplay(data) {
+            document.title = `${data.entityName} Share Data`;
+            entityNameElement.textContent = data.entityName;
+            entityNameMaxElement.textContent = data.entityName;
+            entityNameMinElement.textContent = data.entityName;
+            shareMaxValueElement.textContent = data.max.val;
+            shareMaxFyElement.textContent = data.max.fy;
+            shareMinValueElement.textContent = data.min.val;
+            shareMinFyElement.textContent = data.min.fy;
+        }
+
+        async function fetchDataAndProcess(cik) {
+            const url = `https://data.sec.gov/api/xbrl/companyconcept/${cik}/dei/EntityCommonStockSharesOutstanding.json`;
+            const userAgent = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36';
+
+            try {
+                const response = await fetch(url, {
+                    headers: {
+                        'User-Agent': userAgent
+                    }
+                });
+
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+
+                const rawData = await response.json();
+
+                if (!rawData || !rawData.units || !rawData.units.shares || !Array.isArray(rawData.units.shares)) {
+                    throw new Error('Data structure is not as expected.');
+                }
+
+                const filteredData = rawData.units.shares.filter(item => item.fy > "2020" && typeof item.val === 'number');
+
+                if (filteredData.length === 0) {
+                    throw new Error('No data available for years after 2020.');
+                }
+
+                const maxShares = filteredData.reduce((max, current) => current.val > max.val ? current : max, filteredData[0]);
+                const minShares = filteredData.reduce((min, current) => current.val < min.val ? current : min, filteredData[0]);
+
+                const processedData = {
+                    "entityName": rawData.entityName || "Unknown Entity",
+                    "max": {
+                        "val": maxShares.val,
+                        "fy": maxShares.fy
+                    },
+                    "min": {
+                        "val": minShares.val,
+                        "fy": minShares.fy
+                    }
+                };
+
+                updateDisplay(processedData);
+
+            } catch (error) {
+                console.error("Error fetching or processing data:", error);
+                errorMessageElement.textContent = `Error: ${error.message}`;
+            }
+        }
+
+
+        function handleCIKChange(event) {
+            event.preventDefault();
+            const cik = cikInputElement.value.trim();
+            if (cik.length === 10 && /^\d+$/.test(cik)) {
+                errorMessageElement.textContent = '';
+                 currentCIK = cik;
+                 fetchDataAndProcess(cik);
+            } else {
+                errorMessageElement.textContent = 'CIK must be a 10-digit number.';
+            }
+        }
+
+
+        fetchButton.addEventListener('click', handleCIKChange);
+
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const cikParam = urlParams.get('CIK');
+
+        if (cikParam && cikParam.length === 10 && /^\d+$/.test(cikParam)) {
+           currentCIK = cikParam;
+            fetchDataAndProcess(cikParam);
+             cikInputElement.value = cikParam;
+        } else {
+            fetchDataAndProcess(currentCIK); // Default CIK
+        }
+
+    </script>
+</body>
+
+</html>
